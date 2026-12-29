@@ -25,6 +25,8 @@ from .forms import (
     StudentChangeForm,
     TeacherCreationForm,
     TeacherChangeForm,
+    generate_next_student_id,
+    generate_next_employee_id,
 )
 
 
@@ -202,7 +204,7 @@ class StudentProfileAdmin(admin.ModelAdmin):
                 )
                 return redirect('admin:accounts_studentprofile_changelist')
         else:
-            form = StudentCreationForm()
+            form = StudentCreationForm(initial={'student_id': generate_next_student_id()})
 
         context = {
             **self.admin_site.each_context(request),
@@ -332,7 +334,7 @@ class TeacherProfileAdmin(admin.ModelAdmin):
                 )
                 return redirect('admin:accounts_teacherprofile_changelist')
         else:
-            form = TeacherCreationForm()
+            form = TeacherCreationForm(initial={'employee_id': generate_next_employee_id()})
 
         context = {
             **self.admin_site.each_context(request),

@@ -165,6 +165,72 @@ class AdminAccountWorkflowTests(TestCase):
         self.assertContains(res, 'edit_stu')
         self.assertNotContains(res, 'id_username')
 
+    def test_auto_generate_student_id_on_blank_and_prefill(self):
+        s1 = User.objects.create_user(
+            username='s_seed_1', email='s_seed_1@example.com', password='Password123!', is_student=True
+        )
+        StudentProfile.objects.create(user=s1, student_id='23BIT004')
+
+        url = reverse('admin:accounts_student_add')
+        get_res = self.client.get(url)
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'value="23BIT005"')
+
+        token = get_res.cookies.get('csrftoken').value
+        post_res = self.client.post(
+            url,
+            {
+                'csrfmiddlewaretoken': token,
+                'first_name': 'Auto',
+                'last_name': 'Student',
+                'username': 'auto_student',
+                'email': 'auto_student@example.com',
+                'password': 'StrongPassword123!',
+                'confirm_password': 'StrongPassword123!',
+                'student_id': '',
+                'class_name': 'BSc IT - II Year',
+                'academic_year': '2025-2026',
+                'department': 'Computer Science',
+            },
+            follow=True,
+        )
+        self.assertEqual(post_res.status_code, 200)
+        user = User.objects.get(username='auto_student')
+        self.assertEqual(user.student_profile.student_id, '23BIT005')
+
+    def test_auto_generate_employee_id_on_blank_and_prefill(self):
+        t1 = User.objects.create_user(
+            username='t_seed_1', email='t_seed_1@example.com', password='Password123!', is_teacher=True
+        )
+        TeacherProfile.objects.create(user=t1, employee_id='EMP-CS-401')
+
+        url = reverse('admin:accounts_teacher_add')
+        get_res = self.client.get(url)
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'value="EMP-CS-402"')
+
+        token = get_res.cookies.get('csrftoken').value
+        post_res = self.client.post(
+            url,
+            {
+                'csrfmiddlewaretoken': token,
+                'first_name': 'Auto',
+                'last_name': 'Teacher',
+                'username': 'auto_teacher',
+                'email': 'auto_teacher@example.com',
+                'password': 'StrongPassword123!',
+                'confirm_password': 'StrongPassword123!',
+                'employee_id': '',
+                'designation': 'Assistant Professor',
+                'department': 'Computer Science',
+                'subjects': 'OS',
+            },
+            follow=True,
+        )
+        self.assertEqual(post_res.status_code, 200)
+        user = User.objects.get(username='auto_teacher')
+        self.assertEqual(user.teacher_profile.employee_id, 'EMP-CS-402')
+
 
 class GroupChatPermissionTests(TestCase):
     def setUp(self):

@@ -5,12 +5,68 @@ Combined admin forms for creating/editing Students and Teachers.
 These are used inside the custom ModelAdmin classes in admin.py.
 """
 
+from collections import Counter
+import re
+
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from .models import User, StudentProfile, TeacherProfile
+
+
+# ---------------------------------------------------------------------------
+# Automatic ID generators
+# ---------------------------------------------------------------------------
+
+_STUDENT_ID_RE = re.compile(r'^(?P<prefix>\d{2}[A-Za-z]+[-_]?)(?P<num>\d+)$')
+_EMPLOYEE_ID_RE = re.compile(r'^(?P<prefix>[A-Za-z][A-Za-z_-]*?[-_]?)(?P<num>\d+)$')
+
+
+def _generate_next_id(existing_ids, pattern, default_prefix, default_width=3, default_start=1):
+    """Return the next collision-free sequential ID based on existing records."""
+    existing_lower = {v.lower() for v in existing_ids if v}
+    matches = []
+    for raw in existing_ids:
+        if not raw:
+            continue
+        m = pattern.match(raw.strip())
+        if m:
+            prefix = m.group('prefix').upper()
+            num_str = m.group('num')
+            matches.append((prefix, int(num_str), len(num_str)))
+
+    if matches:
+        prefix_counts = Counter(p for p, _, _ in matches)
+        chosen_prefix = prefix_counts.most_common(1)[0][0]
+        prefix_matches = [(n, w) for p, n, w in matches if p == chosen_prefix]
+        next_num = max(n for n, _ in prefix_matches) + 1
+        width = max(w for _, w in prefix_matches)
+    else:
+        chosen_prefix = default_prefix
+        next_num = default_start
+        width = default_width
+
+    while True:
+        candidate = f'{chosen_prefix}{next_num:0{width}d}'
+        if candidate.lower() not in existing_lower:
+            return candidate
+        next_num += 1
+
+
+def generate_next_student_id():
+    """Generate the next sequential Student ID (e.g. 23BIT005 or 26BIT001)."""
+    existing = list(StudentProfile.objects.values_list('student_id', flat=True))
+    default_prefix = f'{timezone.now().year % 100:02d}BIT'
+    return _generate_next_id(existing, _STUDENT_ID_RE, default_prefix, default_width=3, default_start=1)
+
+
+def generate_next_employee_id():
+    """Generate the next sequential Teacher/Staff ID (e.g. EMP-CS-402 or EMP-CS-001)."""
+    existing = list(TeacherProfile.objects.values_list('employee_id', flat=True))
+    return _generate_next_id(existing, _EMPLOYEE_ID_RE, 'EMP-CS-', default_width=3, default_start=1)
 
 
 # ---------------------------------------------------------------------------
@@ -60,7 +116,12 @@ class StudentCreationForm(_PasswordMixin, forms.Form):
     email = forms.EmailField(required=False)
 
     # -- StudentProfile fields --
-    student_id = forms.CharField(max_length=50, label='Student ID')
+    student_id = forms.CharField(
+        max_length=50,
+        label='Student ID',
+        required=False,
+        help_text='Auto-generated automatically. You may keep this ID, leave blank to regenerate, or enter a custom ID.',
+    )
     class_name = forms.CharField(max_length=100, initial='BSc IT - II Year', label='Class')
     academic_year = forms.CharField(max_length=20, initial='2025-2026', label='Academic year')
     department = forms.CharField(max_length=100, initial='Computer Science')
@@ -78,7 +139,9 @@ class StudentCreationForm(_PasswordMixin, forms.Form):
         return email
 
     def clean_student_id(self):
-        sid = self.cleaned_data['student_id'].strip()
+        sid = self.cleaned_data.get('student_id', '').strip()
+        if not sid:
+            return generate_next_student_id()
         if StudentProfile.objects.filter(student_id__iexact=sid).exists():
             raise ValidationError(f'Student ID "{sid}" already exists.')
         return sid
@@ -205,7 +268,12 @@ class TeacherCreationForm(_PasswordMixin, forms.Form):
     email = forms.EmailField(required=False)
 
     # -- TeacherProfile fields --
-    employee_id = forms.CharField(max_length=50, label='Employee / Staff ID')
+    employee_id = forms.CharField(
+        max_length=50,
+        label='Employee / Staff ID',
+        required=False,
+        help_text='Auto-generated automatically. You may keep this ID, leave blank to regenerate, or enter a custom ID.',
+    )
     designation = forms.CharField(max_length=100, initial='Assistant Professor')
     department = forms.CharField(max_length=100, initial='Computer Science')
     subjects = forms.CharField(
@@ -228,7 +296,9 @@ class TeacherCreationForm(_PasswordMixin, forms.Form):
         return email
 
     def clean_employee_id(self):
-        eid = self.cleaned_data['employee_id'].strip()
+        eid = self.cleaned_data.get('employee_id', '').strip()
+        if not eid:
+            return generate_next_employee_id()
         if TeacherProfile.objects.filter(employee_id__iexact=eid).exists():
             raise ValidationError(f'Employee ID "{eid}" already exists.')
         return eid

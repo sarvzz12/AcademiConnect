@@ -90,8 +90,9 @@
     <fieldset class="module aligned">
       <h2>Student Profile</h2>
       <div class="form-row">
-        <label class="required" for="id_student_id">Student ID</label>
+        <label {% if profile %}class="required" {% endif %}for="id_student_id">Student ID</label>
         {{ form.student_id }}
+        {% if form.student_id.help_text %}<p class="help">{{ form.student_id.help_text }}</p>{% endif %}
         {% if form.student_id.errors %}<p class="errornote">{{ form.student_id.errors|join:", " }}</p>{% endif %}
       </div>
       <div class="form-row">
