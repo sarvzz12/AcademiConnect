@@ -62,7 +62,7 @@ class AdminAccountWorkflowTests(TestCase):
             follow=True,
         )
         self.assertEqual(res.status_code, 200)
-        user = User.objects.get(username='karthik_n')
+        user = User.objects.get(email='karthik@example.com')
         self.assertTrue(user.is_student)
         self.assertFalse(user.is_teacher)
         self.assertTrue(user.is_active)
@@ -71,7 +71,13 @@ class AdminAccountWorkflowTests(TestCase):
         self.assertEqual(user.student_profile.student_id, '23BIT100')
 
         login_client = Client()
-        self.assertTrue(login_client.login(username='karthik_n', password='StrongPassword123!'))
+        # Login by email works
+        r_email = login_client.post('/accounts/login/', {'username': 'karthik@example.com', 'password': 'StrongPassword123!'})
+        self.assertEqual(r_email.status_code, 302)
+        login_client.logout()
+        # Login by Student ID (case-insensitive) works
+        r_id = login_client.post('/accounts/login/', {'username': '23bit100', 'password': 'StrongPassword123!'})
+        self.assertEqual(r_id.status_code, 302)
 
         # Duplicate student ID rejected cleanly
         token = self._get_csrf(url)
@@ -81,7 +87,6 @@ class AdminAccountWorkflowTests(TestCase):
                 'csrfmiddlewaretoken': token,
                 'first_name': 'Other',
                 'last_name': 'Student',
-                'username': 'other_student',
                 'email': 'other@example.com',
                 'password': 'StrongPassword123!',
                 'confirm_password': 'StrongPassword123!',
@@ -93,7 +98,7 @@ class AdminAccountWorkflowTests(TestCase):
         )
         self.assertEqual(dup_res.status_code, 200)
         self.assertContains(dup_res, 'already exists')
-        self.assertFalse(User.objects.filter(username='other_student').exists())
+        self.assertFalse(User.objects.filter(email='other@example.com').exists())
 
     def test_create_teacher_workflow_and_login(self):
         url = reverse('admin:accounts_teacher_add')
@@ -104,7 +109,6 @@ class AdminAccountWorkflowTests(TestCase):
                 'csrfmiddlewaretoken': token,
                 'first_name': 'Meena',
                 'last_name': 'S',
-                'username': 'meena_s',
                 'email': 'meena@example.com',
                 'password': 'StrongPassword123!',
                 'confirm_password': 'StrongPassword123!',
@@ -116,7 +120,7 @@ class AdminAccountWorkflowTests(TestCase):
             follow=True,
         )
         self.assertEqual(res.status_code, 200)
-        user = User.objects.get(username='meena_s')
+        user = User.objects.get(email='meena@example.com')
         self.assertTrue(user.is_teacher)
         self.assertFalse(user.is_student)
         self.assertTrue(user.is_active)
@@ -124,7 +128,26 @@ class AdminAccountWorkflowTests(TestCase):
         self.assertEqual(user.teacher_profile.employee_id, 'EMP-200')
 
         login_client = Client()
-        self.assertTrue(login_client.login(username='meena_s', password='StrongPassword123!'))
+        # Login by email works
+        r_email = login_client.post('/accounts/login/', {'username': 'meena@example.com', 'password': 'StrongPassword123!'})
+        self.assertEqual(r_email.status_code, 302)
+        login_client.logout()
+        # Login by Employee ID (case-insensitive) works
+        r_id = login_client.post('/accounts/login/', {'username': 'emp-200', 'password': 'StrongPassword123!'})
+        self.assertEqual(r_id.status_code, 302)
+
+    def test_login_rejects_raw_username_when_not_email_or_id(self):
+        u = User.objects.create_user(
+            username='secret_internal_user',
+            email='visible@example.com',
+            password='StrongPassword123!',
+            is_student=True,
+        )
+        StudentProfile.objects.create(user=u, student_id='23BIT777')
+        c = Client()
+        r = c.post('/accounts/login/', {'username': 'secret_internal_user', 'password': 'StrongPassword123!'})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'Invalid email / ID or password.')
 
     def test_password_mismatch_shows_form_error(self):
         url = reverse('admin:accounts_student_add')
@@ -149,7 +172,7 @@ class AdminAccountWorkflowTests(TestCase):
         self.assertContains(res, 'Passwords do not match.')
         self.assertFalse(User.objects.filter(username='mismatch_user').exists())
 
-    def test_edit_student_displays_readonly_username(self):
+    def test_edit_student_hides_username_and_shows_email(self):
         stu = User.objects.create_user(
             username='edit_stu',
             email='edit_stu@example.com',
@@ -162,7 +185,7 @@ class AdminAccountWorkflowTests(TestCase):
         url = reverse('admin:accounts_student_change', args=[profile.pk])
         res = self.client.get(url)
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, 'edit_stu')
+        self.assertContains(res, 'edit_stu@example.com')
         self.assertNotContains(res, 'id_username')
 
     def test_auto_generate_student_id_on_blank_and_prefill(self):
@@ -183,7 +206,6 @@ class AdminAccountWorkflowTests(TestCase):
                 'csrfmiddlewaretoken': token,
                 'first_name': 'Auto',
                 'last_name': 'Student',
-                'username': 'auto_student',
                 'email': 'auto_student@example.com',
                 'password': 'StrongPassword123!',
                 'confirm_password': 'StrongPassword123!',
@@ -195,7 +217,7 @@ class AdminAccountWorkflowTests(TestCase):
             follow=True,
         )
         self.assertEqual(post_res.status_code, 200)
-        user = User.objects.get(username='auto_student')
+        user = User.objects.get(email='auto_student@example.com')
         self.assertEqual(user.student_profile.student_id, '23BIT005')
 
     def test_auto_generate_employee_id_on_blank_and_prefill(self):
@@ -216,7 +238,6 @@ class AdminAccountWorkflowTests(TestCase):
                 'csrfmiddlewaretoken': token,
                 'first_name': 'Auto',
                 'last_name': 'Teacher',
-                'username': 'auto_teacher',
                 'email': 'auto_teacher@example.com',
                 'password': 'StrongPassword123!',
                 'confirm_password': 'StrongPassword123!',
@@ -228,7 +249,7 @@ class AdminAccountWorkflowTests(TestCase):
             follow=True,
         )
         self.assertEqual(post_res.status_code, 200)
-        user = User.objects.get(username='auto_teacher')
+        user = User.objects.get(email='auto_teacher@example.com')
         self.assertEqual(user.teacher_profile.employee_id, 'EMP-CS-402')
 
 

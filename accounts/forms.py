@@ -69,6 +69,18 @@ def generate_next_employee_id():
     return _generate_next_id(existing, _EMPLOYEE_ID_RE, 'EMP-CS-', default_width=3, default_start=1)
 
 
+def _derive_unique_username(email, fallback_id):
+    """Derive a unique internal Django username from email (users log in with email or ID)."""
+    base = (email or fallback_id or 'user').strip().lower()
+    candidate = base[:150]
+    suffix = 1
+    while User.objects.filter(username__iexact=candidate).exists():
+        extra = f'_{suffix}'
+        candidate = f'{base[:150 - len(extra)]}{extra}'
+        suffix += 1
+    return candidate
+
+
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
@@ -109,11 +121,10 @@ class StudentCreationForm(_PasswordMixin, forms.Form):
     # -- Auth User fields --
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
-    username = forms.CharField(
-        max_length=150,
-        help_text='Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.',
+    email = forms.EmailField(
+        required=True,
+        help_text='Used for login (along with Student ID).',
     )
-    email = forms.EmailField(required=False)
 
     # -- StudentProfile fields --
     student_id = forms.CharField(
@@ -126,15 +137,9 @@ class StudentCreationForm(_PasswordMixin, forms.Form):
     academic_year = forms.CharField(max_length=20, initial='2025-2026', label='Academic year')
     department = forms.CharField(max_length=100, initial='Computer Science')
 
-    def clean_username(self):
-        username = self.cleaned_data['username'].strip()
-        if User.objects.filter(username=username).exists():
-            raise ValidationError(f'Username "{username}" is already taken.')
-        return username
-
     def clean_email(self):
-        email = self.cleaned_data.get('email', '').strip()
-        if email and User.objects.filter(email__iexact=email).exists():
+        email = self.cleaned_data.get('email', '').strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
             raise ValidationError(f'Email "{email}" is already registered.')
         return email
 
@@ -148,10 +153,11 @@ class StudentCreationForm(_PasswordMixin, forms.Form):
 
     def save(self):
         cd = self.cleaned_data
+        internal_username = _derive_unique_username(cd['email'], cd['student_id'])
         with transaction.atomic():
             user = User.objects.create_user(
-                username=cd['username'],
-                email=cd.get('email', ''),
+                username=internal_username,
+                email=cd['email'],
                 password=cd['password'],
                 first_name=cd['first_name'].strip(),
                 last_name=cd['last_name'].strip(),
@@ -264,8 +270,10 @@ class TeacherCreationForm(_PasswordMixin, forms.Form):
     # -- Auth User fields --
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
-    username = forms.CharField(max_length=150)
-    email = forms.EmailField(required=False)
+    email = forms.EmailField(
+        required=True,
+        help_text='Used for login (along with Employee / Staff ID).',
+    )
 
     # -- TeacherProfile fields --
     employee_id = forms.CharField(
@@ -283,15 +291,9 @@ class TeacherCreationForm(_PasswordMixin, forms.Form):
         help_text='Comma-separated list of subjects taught.',
     )
 
-    def clean_username(self):
-        username = self.cleaned_data['username'].strip()
-        if User.objects.filter(username=username).exists():
-            raise ValidationError(f'Username "{username}" is already taken.')
-        return username
-
     def clean_email(self):
-        email = self.cleaned_data.get('email', '').strip()
-        if email and User.objects.filter(email__iexact=email).exists():
+        email = self.cleaned_data.get('email', '').strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
             raise ValidationError(f'Email "{email}" is already registered.')
         return email
 
@@ -305,10 +307,11 @@ class TeacherCreationForm(_PasswordMixin, forms.Form):
 
     def save(self):
         cd = self.cleaned_data
+        internal_username = _derive_unique_username(cd['email'], cd['employee_id'])
         with transaction.atomic():
             user = User.objects.create_user(
-                username=cd['username'],
-                email=cd.get('email', ''),
+                username=internal_username,
+                email=cd['email'],
                 password=cd['password'],
                 first_name=cd['first_name'].strip(),
                 last_name=cd['last_name'].strip(),

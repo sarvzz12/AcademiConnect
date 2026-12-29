@@ -129,8 +129,8 @@
       <form method="POST" action="{% url 'login' %}">
         {% csrf_token %}
         <div class="form-group">
-          <label class="form-label" for="username">Institutional Email or Username</label>
-          <input type="text" id="username" name="username" class="form-control" placeholder="e.g. teacher@example.com" required autofocus>
+          <label class="form-label" for="username">Email or Student / Staff ID</label>
+          <input type="text" id="username" name="username" class="form-control" placeholder="e.g. student@example.com or 23BIT001" required autofocus>
         </div>
 
         <div class="form-group">
@@ -153,13 +153,13 @@
 
       <!-- Demo Credentials Notice -->
       <div class="demo-credentials-box">
-        <div class="demo-title">🔑 Demo Credentials (Development Setup)</div>
-        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
-          <div><strong>Teacher:</strong> teacher@example.com</div>
+        <div class="demo-title">🔑 Demo Credentials (Sign in with Email or ID)</div>
+        <div style="display: flex; justify-content: space-between; margin-top: 4px; gap: 8px; flex-wrap: wrap;">
+          <div><strong>Teacher:</strong> teacher@example.com / EMP-CS-401</div>
           <div><strong>Password:</strong> Teacher@123</div>
         </div>
-        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
-          <div><strong>Student:</strong> student@example.com</div>
+        <div style="display: flex; justify-content: space-between; margin-top: 4px; gap: 8px; flex-wrap: wrap;">
+          <div><strong>Student:</strong> student@example.com / 23BIT001</div>
           <div><strong>Password:</strong> Student@123</div>
         </div>
       </div>

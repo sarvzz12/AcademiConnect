@@ -14,12 +14,30 @@ def login_view(request):
         password = request.POST.get('password', '').strip()
         remember_me = request.POST.get('remember_me')
 
-        user = authenticate(request, username=identifier, password=password)
-        if not user:
-            # Try searching by email safely
-            user_obj = User.objects.filter(email__iexact=identifier).first()
-            if user_obj:
-                user = authenticate(request, username=user_obj.username, password=password)
+        user = None
+        if identifier and password:
+            matched_user = (
+                User.objects.filter(email__iexact=identifier).first()
+            )
+            if not matched_user:
+                stu_profile = (
+                    StudentProfile.objects.select_related('user')
+                    .filter(student_id__iexact=identifier)
+                    .first()
+                )
+                if stu_profile:
+                    matched_user = stu_profile.user
+            if not matched_user:
+                tea_profile = (
+                    TeacherProfile.objects.select_related('user')
+                    .filter(employee_id__iexact=identifier)
+                    .first()
+                )
+                if tea_profile:
+                    matched_user = tea_profile.user
+
+            if matched_user:
+                user = authenticate(request, username=matched_user.username, password=password)
 
         if user is not None:
             login(request, user)
@@ -28,7 +46,7 @@ def login_view(request):
             messages.success(request, f"Welcome back, {user.get_full_name_or_username()}!")
             return redirect('dashboard')
         else:
-            messages.error(request, "Invalid username/email or password. Please try again.")
+            messages.error(request, "Invalid email / ID or password. Please try again.")
 
     return render(request, 'accounts/login.html')
 

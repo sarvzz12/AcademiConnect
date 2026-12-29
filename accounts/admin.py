@@ -151,7 +151,7 @@ class StudentProfileAdmin(admin.ModelAdmin):
     """
 
     list_display = (
-        'student_id', 'full_name_link', 'username', 'email',
+        'student_id', 'full_name_link', 'email',
         'class_name', 'academic_year', 'department', 'is_active_badge',
     )
     list_filter = ('class_name', 'academic_year', 'department')
@@ -284,7 +284,7 @@ class TeacherProfileAdmin(admin.ModelAdmin):
     """
 
     list_display = (
-        'employee_id', 'full_name_link', 'username', 'email',
+        'employee_id', 'full_name_link', 'email',
         'designation', 'department', 'is_active_badge',
     )
     list_filter = ('designation', 'department')

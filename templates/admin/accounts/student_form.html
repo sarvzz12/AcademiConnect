@@ -35,18 +35,9 @@
         {% if form.last_name.errors %}<p class="errornote">{{ form.last_name.errors|join:", " }}</p>{% endif %}
       </div>
       <div class="form-row">
-        {% if profile %}
-        <label>Username</label>
-        <div class="readonly" style="padding-top:4px;font-weight:600;">{{ profile.user.username }}</div>
-        {% else %}
-        <label class="required" for="id_username">Username</label>
-        {{ form.username }}
-        {% if form.username.errors %}<p class="errornote">{{ form.username.errors|join:", " }}</p>{% endif %}
-        {% endif %}
-      </div>
-      <div class="form-row">
-        <label for="id_email">Email</label>
+        <label class="required" for="id_email">Email</label>
         {{ form.email }}
+        {% if form.email.help_text %}<p class="help">{{ form.email.help_text }}</p>{% endif %}
         {% if form.email.errors %}<p class="errornote">{{ form.email.errors|join:", " }}</p>{% endif %}
       </div>
 
