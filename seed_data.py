@@ -38,9 +38,12 @@ def seed():
             'department': 'Administration',
         }
     )
-    if admin_created:
+    reset_admin = os.environ.get('RESET_ADMIN_PASSWORD', '').lower() in ('true', '1', 'yes')
+    if admin_created or reset_admin:
         admin_user.set_password(admin_password)
         admin_user.save()
+        if reset_admin and not admin_created:
+            print("[+] Existing admin password updated from ADMIN_PASSWORD.")
 
     # 1. Create Teacher
     teacher_user, created = User.objects.get_or_create(
