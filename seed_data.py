@@ -24,6 +24,24 @@ from notifications.models import Notification
 def seed():
     print("[+] Seeding AcademiaPulse Database with Group Discussion Data...")
 
+    # 0. Create Admin Superuser (for /admin/ access)
+    admin_password = os.environ.get('ADMIN_PASSWORD', 'Admin@123')
+    admin_user, admin_created = User.objects.get_or_create(
+        username='admin',
+        defaults={
+            'email': 'admin@example.com',
+            'first_name': 'System',
+            'last_name': 'Administrator',
+            'is_staff': True,
+            'is_superuser': True,
+            'is_active': True,
+            'department': 'Administration',
+        }
+    )
+    if admin_created:
+        admin_user.set_password(admin_password)
+        admin_user.save()
+
     # 1. Create Teacher
     teacher_user, created = User.objects.get_or_create(
         username='teacher@example.com',

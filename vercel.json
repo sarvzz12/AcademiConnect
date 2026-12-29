@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "django",
-  "buildCommand": "python3 manage.py collectstatic --noinput",
+  "buildCommand": "python3 manage.py collectstatic --noinput && if [ -n \"$DATABASE_URL\" ]; then python3 manage.py migrate --noinput && if [ \"$SEED_DEMO_DATA\" = \"true\" ]; then python3 seed_data.py; fi; fi",
   "functions": {
     "academiapulse/wsgi.py": {
       "maxDuration": 30
