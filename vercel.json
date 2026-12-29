@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "django",
+  "buildCommand": "python3 manage.py collectstatic --noinput",
+  "functions": {
+    "academiapulse/wsgi.py": {
+      "maxDuration": 30
+    }
+  }
+}

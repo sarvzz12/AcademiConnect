@@ -1,0 +1,218 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Assignments{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+  <div>
+    <h1 style="font-size: 22px; font-weight: 800; color: var(--slate-900);">Course Assignments</h1>
+    <p style="color: var(--slate-500); font-size: 14px;">Manage and submit graded academic course assignments.</p>
+  </div>
+
+  {% if user.is_teacher %}
+  <button onclick="openModal('createAssignmentModal')" class="btn btn-primary">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    + Create Assignment
+  </button>
+  {% endif %}
+</div>
+
+<!-- Search & Filters -->
+<div class="card" style="margin-bottom: 24px; padding: 14px 20px;">
+  <form method="GET" action="{% url 'assignments_list' %}" style="display: flex; gap: 12px; align-items: center;">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search assignments..." class="form-control" style="flex: 1;">
+    
+    <select name="subject" class="form-control" style="width: 200px;" onchange="this.form.submit()">
+      <option value="">All Subjects</option>
+      {% for sb in available_subjects %}
+      <option value="{{ sb }}" {% if selected_subject == sb %}selected{% endif %}>{{ sb }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if query or selected_subject %}
+    <a href="{% url 'assignments_list' %}" class="btn btn-secondary">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Assignment Cards List -->
+{% if assignments_data %}
+<div style="display: flex; flex-direction: column; gap: 16px;">
+  {% for item in assignments_data %}
+  <div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+      <div>
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+          <span style="font-size: 11px; font-weight: 700; color: var(--primary); text-transform: uppercase;">{{ item.assignment.subject }}</span>
+          <span class="badge badge-secondary">Max Marks: {{ item.assignment.max_marks }}</span>
+          <span class="badge badge-primary">{{ item.assignment.target_class }}</span>
+        </div>
+        <h2 style="font-size: 18px; font-weight: 700; color: var(--slate-900);">{{ item.assignment.title }}</h2>
+      </div>
+
+      <div style="text-align: right;">
+        <div style="font-size: 12px; color: var(--slate-500);">Deadline</div>
+        <div style="font-size: 14px; font-weight: 700; color: {% if item.is_expired %}var(--danger){% else %}var(--slate-800){% endif %};">
+          {{ item.assignment.deadline|date:"d M Y, h:i A" }}
+        </div>
+      </div>
+    </div>
+
+    <p style="font-size: 14px; color: var(--slate-700); line-height: 1.6; margin-bottom: 16px;">
+      {{ item.assignment.description }}
+    </p>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid var(--slate-100);">
+      <div>
+        {% if item.assignment.attachment %}
+        <a href="{{ item.assignment.attachment.url }}" download class="btn btn-secondary btn-sm">
+          📎 Reference Material File
+        </a>
+        {% endif %}
+      </div>
+
+      <div>
+        {% if user.is_teacher %}
+          <a href="{% url 'submissions_manage' %}?assignment_id={{ item.assignment.id }}" class="btn btn-primary btn-sm">
+            Review Submissions ({{ item.submitted_count }} / {{ item.total_students }})
+          </a>
+        {% else %}
+          {% if item.is_submitted %}
+            <div style="display: flex; align-items: center; gap: 10px;">
+              {% if item.submission.status == 'Reviewed' %}
+                <span class="badge badge-success" style="font-size: 13px; padding: 6px 12px;">
+                  ✓ Graded: {{ item.submission.marks }} / {{ item.assignment.max_marks }}
+                </span>
+              {% else %}
+                <span class="badge badge-primary" style="font-size: 13px; padding: 6px 12px;">
+                  ✓ Submitted on {{ item.submission.submitted_at|date:"d M Y, H:i" }} (Under Review)
+                </span>
+              {% endif %}
+              
+              <button onclick="openSubmissionModal({{ item.assignment.id }}, '{{ item.assignment.title|escapejs }}')" class="btn btn-secondary btn-sm">
+                Resubmit File
+              </button>
+            </div>
+          {% else %}
+            <button onclick="openSubmissionModal({{ item.assignment.id }}, '{{ item.assignment.title|escapejs }}')" class="btn btn-primary btn-sm">
+              Upload Submission
+            </button>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+
+    {% if not user.is_teacher and item.is_submitted and item.submission.feedback %}
+    <div style="margin-top: 12px; padding: 10px 14px; background: var(--success-bg); border: 1px solid var(--success-border); border-radius: var(--radius-md); font-size: 13px; color: var(--slate-800);">
+      <strong>Teacher Feedback:</strong> {{ item.submission.feedback }}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <div class="empty-state-title">No assignments found</div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Create Assignment Modal (Teacher) -->
+{% if user.is_teacher %}
+<div class="modal-backdrop" id="createAssignmentModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="modal-title">Create New Assignment</div>
+      <button class="modal-close" onclick="closeModal('createAssignmentModal')">&times;</button>
+    </div>
+
+    <form method="POST" action="{% url 'assignment_create' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label" for="ass_title">Assignment Title</label>
+        <input type="text" id="ass_title" name="title" class="form-control" placeholder="e.g. Java Programming - Assignment 02" required>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="ass_subject">Subject</label>
+          <input type="text" id="ass_subject" name="subject" class="form-control" value="Java Programming" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="ass_target">Target Class</label>
+          <input type="text" id="ass_target" name="target_class" class="form-control" value="BSc IT - II Year" required>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="ass_deadline">Submission Deadline</label>
+          <input type="datetime-local" id="ass_deadline" name="deadline" class="form-control" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="ass_max_marks">Maximum Marks</label>
+          <input type="number" id="ass_max_marks" name="max_marks" class="form-control" value="100" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="ass_desc">Assignment Problem Statement</label>
+        <textarea id="ass_desc" name="description" class="form-control" placeholder="Specify instructions..." required></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="ass_attachment">Reference File / Worksheet (PDF / DOCX)</label>
+        <input type="file" id="ass_attachment" name="attachment" class="form-control">
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('createAssignmentModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Publish Assignment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- Student Upload Submission Modal -->
+{% if user.is_student %}
+<div class="modal-backdrop" id="studentUploadModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="modal-title" id="submissionModalTitle">Upload Submission File</div>
+      <button class="modal-close" onclick="closeModal('studentUploadModal')">&times;</button>
+    </div>
+
+    <form id="submissionForm" method="POST" action="" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">Attach File (PDF, DOC/DOCX, ZIP)</label>
+        <input type="file" name="submission_file" class="form-control" accept=".pdf,.doc,.docx,.zip" required>
+        <span style="font-size: 11px; color: var(--slate-500); margin-top: 4px; display: block;">Maximum file size limit: 10MB</span>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('studentUploadModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Submit Assignment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openSubmissionModal(assignmentId, title) {
+  const form = document.getElementById('submissionForm');
+  form.action = `/assignments/${assignmentId}/submit/`;
+  document.getElementById('submissionModalTitle').textContent = `Upload Submission: ${title}`;
+  openModal('studentUploadModal');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div style="max-width:680px;">
+
+  {% if messages %}
+    {% for msg in messages %}
+      <p class="{% if msg.tags %}{{ msg.tags }}{% endif %}" style="padding:10px;margin-bottom:12px;border-radius:4px;
+        {% if 'error' in msg.tags %}background:#fee2e2;color:#991b1b;{% else %}background:#dcfce7;color:#166534;{% endif %}">
+        {{ msg }}
+      </p>
+    {% endfor %}
+  {% endif %}
+
+  {% if form.non_field_errors %}
+    <ul style="background:#fee2e2;color:#991b1b;padding:10px 10px 10px 30px;border-radius:4px;margin-bottom:12px;">
+      {% for err in form.non_field_errors %}<li>{{ err }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+
+    <fieldset class="module aligned">
+      <h2>Authentication Details</h2>
+      <div class="form-row">
+        <label class="required" for="id_first_name">First name</label>
+        {{ form.first_name }}
+        {% if form.first_name.errors %}<p class="errornote">{{ form.first_name.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="form-row">
+        <label class="required" for="id_last_name">Last name</label>
+        {{ form.last_name }}
+        {% if form.last_name.errors %}<p class="errornote">{{ form.last_name.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="form-row">
+        {% if profile %}
+        <label>Username</label>
+        <div class="readonly" style="padding-top:4px;font-weight:600;">{{ profile.user.username }}</div>
+        {% else %}
+        <label class="required" for="id_username">Username</label>
+        {{ form.username }}
+        {% if form.username.errors %}<p class="errornote">{{ form.username.errors|join:", " }}</p>{% endif %}
+        {% endif %}
+      </div>
+      <div class="form-row">
+        <label for="id_email">Email</label>
+        {{ form.email }}
+        {% if form.email.errors %}<p class="errornote">{{ form.email.errors|join:", " }}</p>{% endif %}
+      </div>
+
+      {# Password — shown on creation, optional on edit #}
+      {% if form.password %}
+      <div class="form-row">
+        <label class="required" for="id_password">Password</label>
+        {{ form.password }}
+        {% if form.password.errors %}<p class="errornote">{{ form.password.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="form-row">
+        <label class="required" for="id_confirm_password">Confirm password</label>
+        {{ form.confirm_password }}
+        {% if form.confirm_password.errors %}<p class="errornote">{{ form.confirm_password.errors|join:", " }}</p>{% endif %}
+      </div>
+      {% endif %}
+
+      {# Optional password reset on edit #}
+      {% if form.new_password %}
+      <div class="form-row">
+        <label for="id_new_password">New password</label>
+        {{ form.new_password }}
+        <p class="help">{{ form.new_password.help_text }}</p>
+        {% if form.new_password.errors %}<p class="errornote">{{ form.new_password.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="form-row">
+        <label for="id_confirm_new_password">Confirm new password</label>
+        {{ form.confirm_new_password }}
+        {% if form.confirm_new_password.errors %}<p class="errornote">{{ form.confirm_new_password.errors|join:", " }}</p>{% endif %}
+      </div>
+      {% endif %}
+
+      {% if form.is_active %}
+      <div class="form-row">
+        <label for="id_is_active">Account active</label>
+        {{ form.is_active }}
+      </div>
+      {% endif %}
+    </fieldset>
+
+    <fieldset class="module aligned">
+      <h2>Student Profile</h2>
+      <div class="form-row">
+        <label class="required" for="id_student_id">Student ID</label>
+        {{ form.student_id }}
+        {% if form.student_id.errors %}<p class="errornote">{{ form.student_id.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="form-row">
+        <label class="required" for="id_class_name">Class</label>
+        {{ form.class_name }}
+        {% if form.class_name.errors %}<p class="errornote">{{ form.class_name.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="form-row">
+        <label class="required" for="id_academic_year">Academic year</label>
+        {{ form.academic_year }}
+        {% if form.academic_year.errors %}<p class="errornote">{{ form.academic_year.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="form-row">
+        <label class="required" for="id_department">Department</label>
+        {{ form.department }}
+        {% if form.department.errors %}<p class="errornote">{{ form.department.errors|join:", " }}</p>{% endif %}
+      </div>
+    </fieldset>
+
+    <div class="submit-row">
+      <input type="submit" value="{% if profile %}Save changes{% else %}Create student{% endif %}" class="default">
+      <a href="{% url 'admin:accounts_studentprofile_changelist' %}"
+         style="margin-left:12px;color:#666;">Cancel</a>
+    </div>
+
+  </form>
+</div>
+{% endblock %}

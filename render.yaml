@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: academiapulse
+    runtime: python
+    buildCommand: bash build.sh
+    startCommand: gunicorn academiapulse.wsgi:application --bind 0.0.0.0:$PORT --workers 2
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: academiapulse-db
+          property: connectionString
+      - key: SEED_DEMO_DATA
+        value: "false"
+
+databases:
+  - name: academiapulse-db
+    plan: free

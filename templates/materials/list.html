@@ -1,0 +1,136 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Study Materials{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+  <div>
+    <h1 style="font-size: 22px; font-weight: 800; color: var(--slate-900);">Study Materials</h1>
+    <p style="color: var(--slate-500); font-size: 14px;">Course notes, lecture slides, question banks, and reference documents.</p>
+  </div>
+
+  {% if user.is_teacher %}
+  <button onclick="openModal('uploadMaterialModal')" class="btn btn-primary">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    + Upload Material
+  </button>
+  {% endif %}
+</div>
+
+<!-- Search & Filters -->
+<div class="card" style="margin-bottom: 24px; padding: 14px 20px;">
+  <form method="GET" action="{% url 'materials_list' %}" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search study notes..." class="form-control" style="flex: 1; min-width: 200px;">
+    
+    <select name="subject" class="form-control" style="width: 180px;" onchange="this.form.submit()">
+      <option value="">All Subjects</option>
+      {% for sb in available_subjects %}
+      <option value="{{ sb }}" {% if selected_subject == sb %}selected{% endif %}>{{ sb }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="file_type" class="form-control" style="width: 140px;" onchange="this.form.submit()">
+      <option value="">All File Types</option>
+      {% for ft in available_file_types %}
+      <option value="{{ ft }}" {% if selected_file_type == ft %}selected{% endif %}>{{ ft }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if query or selected_subject or selected_file_type %}
+    <a href="{% url 'materials_list' %}" class="btn btn-secondary">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Materials Cards Grid -->
+{% if materials %}
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px;">
+  {% for mat in materials %}
+  <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <span style="font-size: 11px; font-weight: 700; color: var(--primary); text-transform: uppercase;">{{ mat.subject }}</span>
+        <span class="badge badge-primary">{{ mat.file_type }} • {{ mat.file_size }}</span>
+      </div>
+
+      <h3 style="font-size: 16px; font-weight: 700; color: var(--slate-900); margin-bottom: 6px;">{{ mat.title }}</h3>
+      {% if mat.description %}
+      <p style="font-size: 13px; color: var(--slate-600); line-height: 1.4; margin-bottom: 12px;">{{ mat.description }}</p>
+      {% endif %}
+    </div>
+
+    <div style="padding-top: 12px; border-top: 1px solid var(--slate-100);">
+      <div style="font-size: 11px; color: var(--slate-400); margin-bottom: 10px;">
+        Uploaded by <strong>{{ mat.uploaded_by.get_full_name_or_username }}</strong> • {{ mat.created_at|date:"d M Y" }}
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <a href="{{ mat.file.url }}" download class="btn btn-primary btn-sm" style="flex: 1; text-align: center;">
+          📥 Download Material ({{ mat.file_size }})
+        </a>
+        
+        {% if user.is_teacher and mat.uploaded_by == user %}
+        <a href="{% url 'material_delete' mat.id %}" onclick="return confirm('Delete this material?');" class="btn btn-danger btn-sm" style="margin-left: 8px;">Delete</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <div class="empty-state-title">No study materials available</div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Upload Material Modal (Teacher) -->
+{% if user.is_teacher %}
+<div class="modal-backdrop" id="uploadMaterialModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="modal-title">Upload Study Material</div>
+      <button class="modal-close" onclick="closeModal('uploadMaterialModal')">&times;</button>
+    </div>
+
+    <form method="POST" action="{% url 'material_upload' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label" for="mat_title">Document Title</label>
+        <input type="text" id="mat_title" name="title" class="form-control" placeholder="e.g. Java Unit 3 Lecture Notes & Examples" required>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="mat_subject">Subject</label>
+          <input type="text" id="mat_subject" name="subject" class="form-control" value="Java Programming" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="mat_target">Target Class</label>
+          <input type="text" id="mat_target" name="target_class" class="form-control" value="BSc IT - II Year" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="mat_desc">Short Summary / Topics Covered</label>
+        <textarea id="mat_desc" name="description" class="form-control" placeholder="Describe material content..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="mat_file">Attach Resource File (PDF, DOCX, ZIP)</label>
+        <input type="file" id="mat_file" name="material_file" class="form-control" required>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('uploadMaterialModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Upload Material</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

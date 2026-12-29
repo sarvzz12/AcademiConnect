@@ -1,0 +1,170 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - AcademiaPulse</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <style>
+    body {
+      background: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-container {
+      display: flex;
+      width: 100%;
+      max-width: 960px;
+      background: white;
+      border: 1px solid var(--slate-200);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+    }
+    .login-left {
+      flex: 1;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      color: white;
+      padding: 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+    .login-left::before {
+      content: '';
+      position: absolute;
+      top: -50px;
+      right: -50px;
+      width: 250px;
+      height: 250px;
+      background: rgba(37, 99, 235, 0.15);
+      border-radius: 50%;
+      filter: blur(40px);
+    }
+    .login-right {
+      flex: 1;
+      padding: 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .demo-credentials-box {
+      background: var(--slate-50);
+      border: 1px dashed var(--slate-300);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--slate-600);
+    }
+    .demo-title {
+      font-weight: 700;
+      color: var(--slate-800);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 0.5px;
+    }
+    @media (max-width: 768px) {
+      .login-container {
+        flex-direction: column;
+      }
+      .login-left {
+        padding: 32px;
+      }
+      .login-right {
+        padding: 32px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="login-container">
+    <!-- Left Branding Side -->
+    <div class="login-left">
+      <div>
+        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 36px;">
+          <div class="brand-logo" style="width: 42px; height: 42px; font-size: 22px;">A</div>
+          <span style="font-size: 22px; font-weight: 800; letter-spacing: -0.5px;">AcademiaPulse</span>
+        </div>
+
+        <h1 style="font-size: 28px; font-weight: 800; line-height: 1.25; margin-bottom: 16px;">
+          Streamlined Academic Communication & Tasks
+        </h1>
+        <p style="color: var(--slate-400); font-size: 14px; line-height: 1.6;">
+          A unified, professional higher-education SaaS platform connecting faculty and students for announcements, assignments, study resources, and secure messaging.
+        </p>
+      </div>
+
+      <div style="font-size: 12px; color: var(--slate-500); margin-top: 40px;">
+        © 2026 AcademiaPulse System • College Portal Edition
+      </div>
+    </div>
+
+    <!-- Right Login Card -->
+    <div class="login-right">
+      <h2 style="font-size: 22px; font-weight: 700; color: var(--slate-900); margin-bottom: 6px;">Sign In</h2>
+      <p style="font-size: 13px; color: var(--slate-500); margin-bottom: 24px;">Enter your institutional credentials to access your account portal.</p>
+
+      {% if messages %}
+        {% for message in messages %}
+        <div style="padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; font-weight: 500; margin-bottom: 16px;
+          {% if 'error' in message.tags %}background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger);
+          {% elif 'success' in message.tags %}background: #dcfce7; border: 1px solid #86efac; color: #166534;
+          {% else %}background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8;{% endif %}">
+          {{ message }}
+        </div>
+        {% endfor %}
+      {% endif %}
+
+      <form method="POST" action="{% url 'login' %}">
+        {% csrf_token %}
+        <div class="form-group">
+          <label class="form-label" for="username">Institutional Email or Username</label>
+          <input type="text" id="username" name="username" class="form-control" placeholder="e.g. teacher@example.com" required autofocus>
+        </div>
+
+        <div class="form-group">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <label class="form-label" for="password" style="margin-bottom: 0;">Password</label>
+            <a href="#" onclick="alert('Please contact your department admin to reset your credentials.'); return false;" style="font-size: 12px; color: var(--primary); text-decoration: none; font-weight: 500;">Forgot Password?</a>
+          </div>
+          <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 20px;">
+          <input type="checkbox" id="remember_me" name="remember_me" style="accent-color: var(--primary);">
+          <label for="remember_me" style="font-size: 13px; color: var(--slate-600); cursor: pointer;">Remember session on this device</label>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 11px; font-size: 14px;">
+          Sign In to Portal
+        </button>
+      </form>
+
+      <!-- Demo Credentials Notice -->
+      <div class="demo-credentials-box">
+        <div class="demo-title">🔑 Demo Credentials (Development Setup)</div>
+        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+          <div><strong>Teacher:</strong> teacher@example.com</div>
+          <div><strong>Password:</strong> Teacher@123</div>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+          <div><strong>Student:</strong> student@example.com</div>
+          <div><strong>Password:</strong> Student@123</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,376 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Class Discussions{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 16px;">
+  <h1 style="font-size: 22px; font-weight: 800; color: var(--slate-900);">Class Discussions</h1>
+  <p style="color: var(--slate-500); font-size: 14px;">Shared academic group discussion rooms moderated by course faculty.</p>
+</div>
+
+<div class="chat-container">
+  <!-- Left Groups Sidebar -->
+  <div class="chat-sidebar">
+    <div class="chat-sidebar-header">
+      <input type="text" id="groupSearchInput" class="chat-search-input" placeholder="Search groups..." onkeyup="filterGroups()">
+    </div>
+
+    <div class="conversations-list" id="groupsList">
+      <div style="text-align: center; padding: 20px; color: var(--slate-400);">Loading discussion rooms...</div>
+    </div>
+  </div>
+
+  <!-- Right Group Discussion Pane -->
+  <div class="chat-main" id="chatMainPane">
+    <!-- Active Group Header -->
+    <div class="chat-header" id="chatHeader" style="display: none;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div class="avatar" style="background: var(--primary-light); color: var(--primary); font-weight: 700;">👥</div>
+        <div>
+          <div style="font-weight: 700; font-size: 16px; color: var(--slate-900);" id="activeGroupName">Class Discussion Group</div>
+          <div style="font-size: 12px; color: var(--slate-500);" id="activeGroupMeta">Dr. Arun Kumar • 40 Students</div>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 10px;">
+        {% if user_is_teacher %}
+        <button onclick="openModal('membersModal')" class="btn btn-secondary btn-sm">
+          👥 Manage Member Permissions
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Messages Scroll Thread -->
+    <div class="messages-thread" id="messagesThread">
+      <div class="empty-state" style="margin: auto;">
+        <div class="empty-state-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <div class="empty-state-title">Select a Discussion Group</div>
+        <div class="empty-state-desc">Choose a class discussion room to view messages.</div>
+      </div>
+    </div>
+
+    <!-- View-Only Lock Banner (When student cannot chat) -->
+    <div id="viewOnlyBanner" style="display: none; padding: 14px 20px; background: var(--slate-100); border-top: 1px solid var(--slate-200); text-align: center; color: var(--slate-600); font-weight: 600; font-size: 13px;">
+      🔒 You have view-only access. Your teacher has disabled messaging in this discussion group.
+    </div>
+
+    <!-- Active Input Bar (When user can chat) -->
+    <form id="chatInputForm" onsubmit="sendMessage(event)" class="chat-input-bar" style="display: none;">
+      <label for="chatAttachment" class="btn btn-secondary btn-sm" title="Attach file" style="padding: 8px 10px; cursor: pointer;">
+        📎
+      </label>
+      <input type="file" id="chatAttachment" style="display: none;" onchange="showAttachedFileName()">
+      <span id="attachedFileName" style="font-size: 11px; color: var(--primary); max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
+
+      <input type="text" id="chatTextInput" class="form-control" placeholder="Type a message to class discussion..." style="flex: 1;">
+
+      <button type="submit" class="btn btn-primary" id="sendMessageBtn">
+        Send ➤
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Teacher Members & Permissions Management Modal -->
+{% if user_is_teacher %}
+<div class="modal-backdrop" id="membersModal">
+  <div class="modal-dialog" style="max-width: 620px;">
+    <div class="modal-header">
+      <div class="modal-title">Group Member Permissions</div>
+      <button class="modal-close" onclick="closeModal('membersModal')">&times;</button>
+    </div>
+
+    <p style="font-size: 12px; color: var(--slate-500); margin-bottom: 14px;">
+      ℹ️ Students with <strong>View Only</strong> access can read all group messages but cannot post messages.
+    </p>
+
+    <div class="table-container" style="max-height: 350px; overflow-y: auto;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Permission</th>
+            <th>Action Toggle</th>
+          </tr>
+        </thead>
+        <tbody id="membersTableBody">
+          <tr><td colspan="4" style="text-align: center;">Loading members...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('membersModal')">Done</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentGroupId = null;
+let groupsData = [];
+let currentUserCanChat = false;
+
+function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadGroups();
+  // Poll group threads every 5 seconds
+  setInterval(() => {
+    loadGroups(true);
+    if (currentGroupId) {
+      loadGroupThread(currentGroupId, true);
+    }
+  }, 5000);
+});
+
+function loadGroups(isSilent = false) {
+  fetch('/api/messages/groups/')
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        groupsData = data.groups;
+        renderGroups(data.groups);
+        // Auto-select first group if none selected
+        if (!currentGroupId && data.groups.length > 0) {
+          selectGroupById(data.groups[0].group_id);
+        }
+      }
+    })
+    .catch(() => {
+      if (!isSilent) showToast('Failed to load discussion groups.', 'error');
+    });
+}
+
+function renderGroups(list) {
+  const container = document.getElementById('groupsList');
+  if (list.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-title" style="font-size: 13px;">No class groups found</div>
+      </div>`;
+    return;
+  }
+
+  let html = '';
+  list.forEach(g => {
+    const activeClass = g.group_id === currentGroupId ? 'active' : '';
+    html += `
+      <div class="conv-item ${activeClass}" onclick="selectGroupById(${Number(g.group_id)})">
+        <div class="avatar" style="background: var(--primary-light); color: var(--primary); font-weight: 700;">👥</div>
+        <div class="conv-info">
+          <div class="conv-name">
+            <span>${escapeHtml(g.name)}</span>
+            <span style="font-weight: 400; font-size: 10px; color: var(--slate-400);">${escapeHtml(g.last_time)}</span>
+          </div>
+          <div class="conv-role">Moderator: ${escapeHtml(g.teacher_name)} • ${Number(g.student_count)} Members</div>
+          <div class="conv-last">${escapeHtml(g.last_message)}</div>
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+function filterGroups() {
+  const query = document.getElementById('groupSearchInput').value.toLowerCase();
+  const filtered = groupsData.filter(g => 
+    g.name.toLowerCase().includes(query) || 
+    g.teacher_name.toLowerCase().includes(query)
+  );
+  renderGroups(filtered);
+}
+
+function selectGroupById(groupId) {
+  const g = groupsData.find(item => item.group_id === groupId);
+  if (!g) return;
+  selectGroup(g.group_id, g.name, g.teacher_name, g.student_count);
+}
+
+function selectGroup(groupId, name, teacherName, studentCount) {
+  currentGroupId = groupId;
+  document.getElementById('chatHeader').style.display = 'flex';
+  document.getElementById('activeGroupName').textContent = name;
+  document.getElementById('activeGroupMeta').textContent = `Faculty Moderator: ${teacherName} • ${studentCount} Students`;
+  
+  renderGroups(groupsData);
+  loadGroupThread(groupId, false);
+}
+
+function loadGroupThread(groupId, isSilent = false) {
+  fetch(`/api/messages/group/${groupId}/`)
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        currentUserCanChat = data.user_can_chat;
+
+        if (currentUserCanChat) {
+          document.getElementById('chatInputForm').style.display = 'flex';
+          document.getElementById('viewOnlyBanner').style.display = 'none';
+        } else {
+          document.getElementById('chatInputForm').style.display = 'none';
+          document.getElementById('viewOnlyBanner').style.display = 'block';
+        }
+
+        renderThreadMessages(data.messages, !isSilent);
+        
+        if (data.members) {
+          renderMembersTable(data.members);
+        }
+      }
+    })
+    .catch(() => {
+      if (!isSilent) showToast('Failed to load group messages.', 'error');
+    });
+}
+
+function renderThreadMessages(messages, forceScroll = false) {
+  const thread = document.getElementById('messagesThread');
+  const nearBottom = (thread.scrollHeight - thread.scrollTop - thread.clientHeight) < 80;
+  if (messages.length === 0) {
+    thread.innerHTML = `
+      <div class="empty-state" style="margin: auto;">
+        <div class="empty-state-title">No group messages yet</div>
+        <div class="empty-state-desc">Class discussions will appear here.</div>
+      </div>
+    `;
+    return;
+  }
+
+  let html = '';
+  messages.forEach(m => {
+    const meClass = m.is_me ? 'me' : 'them';
+    const isTeacherBadge = m.sender_role === 'TEACHER' ? '<span class="badge badge-primary" style="font-size: 10px; margin-left: 6px;">TEACHER</span>' : '';
+    html += `
+      <div class="msg-wrapper ${meClass}">
+        <div style="font-size: 11px; font-weight: 700; color: var(--slate-700); margin-bottom: 2px;">
+          ${escapeHtml(m.sender_name)} ${isTeacherBadge}
+        </div>
+        <div class="msg-bubble">
+          ${m.content ? `<div>${escapeHtml(m.content)}</div>` : ''}
+          ${m.attachment_url ? `
+            <div style="margin-top: 6px;">
+              <a href="${escapeHtml(m.attachment_url)}" download style="color: inherit; text-decoration: underline; font-weight: 600; font-size: 12px;">
+                📎 ${escapeHtml(m.attachment_name)}
+              </a>
+            </div>` : ''}
+        </div>
+        <div class="msg-meta">${escapeHtml(m.time)}</div>
+      </div>
+    `;
+  });
+  thread.innerHTML = html;
+  if (forceScroll || nearBottom) {
+    thread.scrollTop = thread.scrollHeight;
+  }
+}
+
+function renderMembersTable(members) {
+  const tbody = document.getElementById('membersTableBody');
+  if (!tbody) return;
+
+  let html = '';
+  members.forEach(m => {
+    html += `
+      <tr>
+        <td style="font-family: monospace;">${escapeHtml(m.sid)}</td>
+        <td style="font-weight: 600;">${escapeHtml(m.name)}</td>
+        <td>
+          <span id="memBadge-${Number(m.student_id)}">
+            ${m.can_chat ? '<span class="badge badge-success">Can Chat</span>' : '<span class="badge badge-secondary">View Only</span>'}
+          </span>
+        </td>
+        <td>
+          <button onclick="toggleMemberPermission(${Number(m.student_id)}, ${!m.can_chat})" id="memBtn-${Number(m.student_id)}" class="btn ${m.can_chat ? 'btn-secondary' : 'btn-primary'} btn-sm">
+            ${m.can_chat ? 'Set to View Only' : 'Allow Chat'}
+          </button>
+        </td>
+      </tr>
+    `;
+  });
+  tbody.innerHTML = html;
+}
+
+function toggleMemberPermission(studentId, newCanChat) {
+  const formData = new FormData();
+  formData.append('group_id', currentGroupId);
+  formData.append('student_id', studentId);
+  formData.append('can_chat', newCanChat ? 'true' : 'false');
+
+  fetch('/api/messages/permission/toggle/', {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCsrfToken() },
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+      loadGroupThread(currentGroupId);
+      showToast('Member permission updated!', 'success');
+    }
+  });
+}
+
+function showAttachedFileName() {
+  const fileInput = document.getElementById('chatAttachment');
+  const nameSpan = document.getElementById('attachedFileName');
+  if (fileInput.files.length > 0) {
+    nameSpan.textContent = fileInput.files[0].name;
+  } else {
+    nameSpan.textContent = '';
+  }
+}
+
+function sendMessage(e) {
+  e.preventDefault();
+  if (!currentGroupId) return;
+
+  const contentInput = document.getElementById('chatTextInput');
+  const fileInput = document.getElementById('chatAttachment');
+  const content = contentInput.value.trim();
+  const file = fileInput.files[0];
+
+  if (!content && !file) return;
+
+  const formData = new FormData();
+  formData.append('group_id', currentGroupId);
+  formData.append('content', content);
+  if (file) {
+    formData.append('attachment', file);
+  }
+
+  fetch('/api/messages/send/', {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCsrfToken() },
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+      contentInput.value = '';
+      fileInput.value = '';
+      document.getElementById('attachedFileName').textContent = '';
+      loadGroupThread(currentGroupId);
+      loadGroups();
+    } else {
+      showToast(data.error || 'Failed to send message', 'error');
+    }
+  });
+}
+</script>
+{% endblock %}

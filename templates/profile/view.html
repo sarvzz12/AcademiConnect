@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}My Profile{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 24px;">
+  <h1 style="font-size: 22px; font-weight: 800; color: var(--slate-900);">Institutional Profile</h1>
+  <p style="color: var(--slate-500); font-size: 14px;">Manage your account details, contact info, and profile settings.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 2fr; gap: 24px;">
+  <!-- Left Profile Card -->
+  <div class="card" style="text-align: center;">
+    {% if user.avatar %}
+    <img src="{{ user.avatar.url }}" alt="{{ user.username }}" class="avatar" style="width: 96px; height: 96px; font-size: 32px; margin: 0 auto 16px auto;">
+    {% else %}
+    <div class="avatar" style="width: 96px; height: 96px; font-size: 32px; margin: 0 auto 16px auto;">
+      {{ user.username|slice:":2"|upper }}
+    </div>
+    {% endif %}
+
+    <h2 style="font-size: 18px; font-weight: 700; color: var(--slate-900);">{{ user.get_full_name_or_username }}</h2>
+    <div style="margin-top: 4px;">
+      <span class="badge badge-primary">
+        {% if user.is_teacher %}Faculty Member{% else %}Student{% endif %}
+      </span>
+    </div>
+
+    <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--slate-100); text-align: left; font-size: 13px; color: var(--slate-600); display: flex; flex-direction: column; gap: 10px;">
+      {% if user.is_teacher and user.teacher_profile %}
+      <div><strong>Employee ID:</strong> {{ user.teacher_profile.employee_id }}</div>
+      <div><strong>Designation:</strong> {{ user.teacher_profile.designation }}</div>
+      <div><strong>Department:</strong> {{ user.teacher_profile.department }}</div>
+      <div><strong>Subjects:</strong> {{ user.teacher_profile.subjects }}</div>
+      {% elif user.is_student and user.student_profile %}
+      <div><strong>Student ID:</strong> {{ user.student_profile.student_id }}</div>
+      <div><strong>Class:</strong> {{ user.student_profile.class_name }}</div>
+      <div><strong>Academic Year:</strong> {{ user.student_profile.academic_year }}</div>
+      <div><strong>Department:</strong> {{ user.student_profile.department }}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right Edit Form -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Edit Profile Information</div>
+    </div>
+
+    <form method="POST" action="{% url 'profile' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="first_name">First Name</label>
+          <input type="text" id="first_name" name="first_name" value="{{ user.first_name }}" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="last_name">Last Name</label>
+          <input type="text" id="last_name" name="last_name" value="{{ user.last_name }}" class="form-control">
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="email">Institutional Email</label>
+          <input type="email" id="email" name="email" value="{{ user.email }}" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="phone">Phone Number</label>
+          <input type="text" id="phone" name="phone" value="{{ user.phone|default:'' }}" class="form-control">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="department">Department</label>
+        <input type="text" id="department" name="department" value="{{ user.department }}" class="form-control">
+      </div>
+
+      {% if user.is_teacher and user.teacher_profile %}
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="designation">Designation</label>
+          <input type="text" id="designation" name="designation" value="{{ user.teacher_profile.designation }}" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="subjects">Subjects Taught</label>
+          <input type="text" id="subjects" name="subjects" value="{{ user.teacher_profile.subjects }}" class="form-control">
+        </div>
+      </div>
+      {% elif user.is_student and user.student_profile %}
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="class_name">Enrolled Class</label>
+          <input type="text" id="class_name" name="class_name" value="{{ user.student_profile.class_name }}" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="academic_year">Academic Year</label>
+          <input type="text" id="academic_year" name="academic_year" value="{{ user.student_profile.academic_year }}" class="form-control">
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="form-group">
+        <label class="form-label" for="avatar">Update Profile Photo / Avatar</label>
+        <input type="file" id="avatar" name="avatar" class="form-control">
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
+        <button type="submit" class="btn btn-primary">Save Profile Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

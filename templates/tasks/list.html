@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Academic Tasks{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+  <div>
+    <h1 style="font-size: 22px; font-weight: 800; color: var(--slate-900);">Academic Tasks</h1>
+    <p style="color: var(--slate-500); font-size: 14px;">Track and complete course practice exercises & milestone tasks.</p>
+  </div>
+
+  {% if user.is_teacher %}
+  <button onclick="openModal('createTaskModal')" class="btn btn-primary">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    + Create Task
+  </button>
+  {% endif %}
+</div>
+
+<!-- Search & Filters -->
+<div class="card" style="margin-bottom: 24px; padding: 14px 20px;">
+  <form method="GET" action="{% url 'tasks_list' %}" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search tasks..." class="form-control" style="flex: 1; min-width: 200px;">
+    
+    <select name="priority" class="form-control" style="width: 150px;" onchange="this.form.submit()">
+      <option value="">All Priorities</option>
+      <option value="High" {% if selected_priority == 'High' %}selected{% endif %}>High Priority</option>
+      <option value="Medium" {% if selected_priority == 'Medium' %}selected{% endif %}>Medium Priority</option>
+      <option value="Low" {% if selected_priority == 'Low' %}selected{% endif %}>Low Priority</option>
+    </select>
+
+    {% if not user.is_teacher %}
+    <select name="status" class="form-control" style="width: 150px;" onchange="this.form.submit()">
+      <option value="">All Statuses</option>
+      <option value="Pending" {% if selected_status == 'Pending' %}selected{% endif %}>Pending</option>
+      <option value="Completed" {% if selected_status == 'Completed' %}selected{% endif %}>Completed</option>
+      <option value="Overdue" {% if selected_status == 'Overdue' %}selected{% endif %}>Overdue</option>
+    </select>
+    {% endif %}
+
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if query or selected_priority or selected_status %}
+    <a href="{% url 'tasks_list' %}" class="btn btn-secondary">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Task Cards Grid -->
+{% if tasks_data %}
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px;">
+  {% for item in tasks_data %}
+  <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
+        <span style="font-size: 11px; font-weight: 700; color: var(--primary); text-transform: uppercase;">{{ item.task.subject }}</span>
+        
+        {% if item.task.priority == 'High' %}
+        <span class="badge badge-danger">High Priority</span>
+        {% elif item.task.priority == 'Medium' %}
+        <span class="badge badge-warning">Medium Priority</span>
+        {% else %}
+        <span class="badge badge-secondary">Low Priority</span>
+        {% endif %}
+      </div>
+
+      <h3 style="font-size: 16px; font-weight: 700; color: var(--slate-900); margin-bottom: 6px;">{{ item.task.title }}</h3>
+      <p style="font-size: 13px; color: var(--slate-600); line-height: 1.4; margin-bottom: 14px;">{{ item.task.description }}</p>
+    </div>
+
+    <div style="padding-top: 12px; border-top: 1px solid var(--slate-100);">
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--slate-500); margin-bottom: 10px;">
+        <span>Target: <strong>{{ item.task.target_class }}</strong></span>
+        <span>Due: <strong>{{ item.task.deadline|date:"d M Y" }}</strong></span>
+      </div>
+
+      {% if user.is_teacher %}
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="font-size: 12px; font-weight: 600; color: var(--slate-700);">
+          📊 {{ item.completed_count }} / {{ item.total_students }} completed
+        </div>
+        <a href="{% url 'task_delete' item.task.id %}" onclick="return confirm('Delete this task?');" class="btn btn-danger btn-sm">Delete</a>
+      </div>
+      {% else %}
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span id="statusBadge-{{ item.task.id }}">
+          {% if item.task_status == 'Completed' %}
+          <span class="badge badge-success">✓ Completed</span>
+          {% elif item.task_status == 'Overdue' %}
+          <span class="badge badge-danger">Overdue</span>
+          {% else %}
+          <span class="badge badge-secondary">Pending</span>
+          {% endif %}
+        </span>
+
+        <button onclick="toggleTaskCompletion({{ item.task.id }})" id="taskBtn-{{ item.task.id }}" class="btn {% if item.is_completed %}btn-secondary{% else %}btn-primary{% endif %} btn-sm">
+          {% if item.is_completed %}Mark as Pending{% else %}Mark Completed{% endif %}
+        </button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <div class="empty-state-title">No academic tasks found</div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Create Task Modal (Teacher) -->
+{% if user.is_teacher %}
+<div class="modal-backdrop" id="createTaskModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="modal-title">Create Academic Task</div>
+      <button class="modal-close" onclick="closeModal('createTaskModal')">&times;</button>
+    </div>
+
+    <form method="POST" action="{% url 'task_create' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label" for="task_title">Task Title</label>
+        <input type="text" id="task_title" name="title" class="form-control" placeholder="e.g. Java Practice Exercises Set 1" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="task_subject">Subject</label>
+        <input type="text" id="task_subject" name="subject" class="form-control" value="Java Programming" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="task_target">Target Class</label>
+        <input type="text" id="task_target" name="target_class" class="form-control" value="BSc IT - II Year" required>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-group">
+          <label class="form-label" for="task_priority">Priority</label>
+          <select id="task_priority" name="priority" class="form-control">
+            <option value="Low">Low</option>
+            <option value="Medium" selected>Medium</option>
+            <option value="High">High</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="task_deadline">Deadline Date & Time</label>
+          <input type="datetime-local" id="task_deadline" name="deadline" class="form-control" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="task_desc">Task Instructions</label>
+        <textarea id="task_desc" name="description" class="form-control" placeholder="Describe expected problem solving..." required></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('createTaskModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Publish Task</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleTaskCompletion(taskId) {
+  fetch(`/api/tasks/${taskId}/toggle/`, {
+    method: 'POST',
+    headers: {
+      'X-CSRFToken': getCsrfToken(),
+      'Content-Type': 'application/json'
+    }
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+      const btn = document.getElementById(`taskBtn-${taskId}`);
+      const badge = document.getElementById(`statusBadge-${taskId}`);
+      if (data.is_completed) {
+        btn.textContent = 'Mark as Pending';
+        btn.className = 'btn btn-secondary btn-sm';
+        badge.innerHTML = '<span class="badge badge-success">✓ Completed</span>';
+        showToast('Task marked as completed!', 'success');
+      } else {
+        btn.textContent = 'Mark Completed';
+        btn.className = 'btn btn-primary btn-sm';
+        badge.innerHTML = `<span class="badge badge-secondary">${data.status_display}</span>`;
+        showToast('Task status updated', 'info');
+      }
+    }
+  });
+}
+</script>
+{% endblock %}

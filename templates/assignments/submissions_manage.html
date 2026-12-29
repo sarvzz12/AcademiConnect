@@ -1,0 +1,199 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Student Submissions{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+  <div>
+    <h1 style="font-size: 22px; font-weight: 800; color: var(--slate-900);">Submission Management</h1>
+    <p style="color: var(--slate-500); font-size: 14px;">Review student files, evaluate performance, and enter grading marks with feedback.</p>
+  </div>
+</div>
+
+<!-- Header Filters & Assignment Selection -->
+<div class="card" style="margin-bottom: 24px;">
+  <form method="GET" action="{% url 'submissions_manage' %}" style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+    <div style="flex: 1; min-width: 250px;">
+      <label class="form-label" style="margin-bottom: 4px;">Select Assignment</label>
+      <select name="assignment_id" class="form-control" onchange="this.form.submit()">
+        <option value="">All Assignments</option>
+        {% for ass in assignments %}
+        <option value="{{ ass.id }}" {% if selected_assignment and selected_assignment.id == ass.id %}selected{% endif %}>
+          {{ ass.title }} ({{ ass.target_class }})
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div style="width: 180px;">
+      <label class="form-label" style="margin-bottom: 4px;">Filter Status</label>
+      <select name="status" class="form-control" onchange="this.form.submit()">
+        <option value="">All Statuses</option>
+        <option value="Submitted" {% if selected_status == 'Submitted' %}selected{% endif %}>Submitted (Unreviewed)</option>
+        <option value="Reviewed" {% if selected_status == 'Reviewed' %}selected{% endif %}>Reviewed</option>
+        <option value="Pending" {% if selected_status == 'Pending' %}selected{% endif %}>Pending (Not Submitted)</option>
+      </select>
+    </div>
+
+    <div style="flex: 1; min-width: 200px;">
+      <label class="form-label" style="margin-bottom: 4px;">Search Student</label>
+      <input type="text" name="q" value="{{ query }}" placeholder="Search name or ID..." class="form-control">
+    </div>
+
+    <div style="align-self: flex-end;">
+      <button type="submit" class="btn btn-secondary">Filter</button>
+      {% if selected_assignment or selected_status or query %}
+      <a href="{% url 'submissions_manage' %}" class="btn btn-secondary">Reset</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
+<!-- Metrics summary line -->
+<div style="display: flex; gap: 16px; margin-bottom: 20px;">
+  <div class="badge badge-secondary" style="padding: 6px 14px; font-size: 13px;">Total Students: {{ total_count }}</div>
+  <div class="badge badge-success" style="padding: 6px 14px; font-size: 13px;">Submitted: {{ submitted_count }}</div>
+  <div class="badge badge-danger" style="padding: 6px 14px; font-size: 13px;">Pending: {{ pending_count }}</div>
+</div>
+
+<!-- Submissions Table -->
+<div class="table-container">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Student</th>
+        <th>Student ID</th>
+        <th>Status</th>
+        <th>Submitted Date</th>
+        <th>Marks</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if students_table %}
+        {% for row in students_table %}
+        <tr>
+          <td style="font-weight: 600; color: var(--slate-900);">{{ row.student.get_full_name_or_username }}</td>
+          <td style="font-family: monospace;">{{ row.student.student_profile.student_id }}</td>
+          <td>
+            {% if row.status == 'Reviewed' %}
+            <span class="badge badge-success">✓ Reviewed</span>
+            {% elif row.status == 'Submitted' %}
+            <span class="badge badge-warning">Submitted</span>
+            {% else %}
+            <span class="badge badge-secondary">Pending</span>
+            {% endif %}
+          </td>
+          <td style="font-size: 12px; color: var(--slate-500);">
+            {% if row.submission %}
+            {{ row.submission.submitted_at|date:"d M Y, h:i A" }}
+            {% else %}
+            —
+            {% endif %}
+          </td>
+          <td>
+            {% if row.submission and row.submission.marks is not None %}
+            <strong>{{ row.submission.marks }}</strong> / {{ row.submission.assignment.max_marks }}
+            {% else %}
+            —
+            {% endif %}
+          </td>
+          <td>
+            {% if row.submission %}
+            <button onclick="openGradeModal({{ row.submission.id }}, '{{ row.student.get_full_name_or_username|escapejs }}', '{{ row.submission.file.url }}', '{{ row.submission.marks|default:'' }}', '{{ row.submission.feedback|escapejs }}', {{ row.submission.assignment.max_marks }})" class="btn btn-primary btn-sm">
+              Review & Grade
+            </button>
+            {% else %}
+            <span style="font-size: 12px; color: var(--slate-400);">No file</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="6" style="text-align: center; padding: 24px; color: var(--slate-500);">No submissions found matching criteria.</td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Grade Submission Modal -->
+<div class="modal-backdrop" id="gradeModal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="modal-title" id="gradeModalTitle">Review Submission</div>
+      <button class="modal-close" onclick="closeModal('gradeModal')">&times;</button>
+    </div>
+
+    <form id="gradeForm" onsubmit="submitGrade(event)">
+      <input type="hidden" id="modalSubmissionId">
+
+      <div style="margin-bottom: 16px; padding: 12px; background: var(--slate-50); border: 1px solid var(--slate-200); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: space-between;">
+        <span style="font-size: 13px; font-weight: 600;">Uploaded File:</span>
+        <a id="modalFileDownloadBtn" href="#" download class="btn btn-secondary btn-sm">
+          📥 Download Student File
+        </a>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="modalMarks">Enter Marks (out of <span id="maxMarksSpan">100</span>)</label>
+        <input type="number" id="modalMarks" class="form-control" min="0" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="modalFeedback">Evaluation Feedback / Comments</label>
+        <textarea id="modalFeedback" class="form-control" placeholder="Provide constructive feedback for student..."></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('gradeModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Grade & Feedback</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openGradeModal(subId, studentName, fileUrl, marks, feedback, maxMarks) {
+  document.getElementById('modalSubmissionId').value = subId;
+  document.getElementById('gradeModalTitle').textContent = `Evaluate: ${studentName}`;
+  document.getElementById('modalFileDownloadBtn').href = fileUrl;
+  document.getElementById('modalMarks').value = marks;
+  document.getElementById('modalMarks').max = maxMarks;
+  document.getElementById('maxMarksSpan').textContent = maxMarks;
+  document.getElementById('modalFeedback').value = feedback;
+  openModal('gradeModal');
+}
+
+function submitGrade(e) {
+  e.preventDefault();
+  const subId = document.getElementById('modalSubmissionId').value;
+  const marks = document.getElementById('modalMarks').value;
+  const feedback = document.getElementById('modalFeedback').value;
+
+  const formData = new FormData();
+  formData.append('marks', marks);
+  formData.append('feedback', feedback);
+
+  fetch(`/api/submissions/${subId}/grade/`, {
+    method: 'POST',
+    headers: {
+      'X-CSRFToken': getCsrfToken()
+    },
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+      closeModal('gradeModal');
+      showToast('Submission graded and feedback saved successfully!', 'success');
+      setTimeout(() => location.reload(), 1000);
+    }
+  });
+}
+</script>
+{% endblock %}

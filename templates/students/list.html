@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Students Directory{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+  <div>
+    <h1 style="font-size: 22px; font-weight: 800; color: var(--slate-900);">Class Students Directory</h1>
+    <p style="color: var(--slate-500); font-size: 14px;">View enrolled students and manage permission-based messaging access.</p>
+  </div>
+</div>
+
+<!-- Search Bar -->
+<div class="card" style="margin-bottom: 24px; padding: 14px 20px;">
+  <form method="GET" action="{% url 'students_list' %}" style="display: flex; gap: 12px; align-items: center;">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search students by name, email, or student ID..." class="form-control" style="flex: 1;">
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if query %}
+    <a href="{% url 'students_list' %}" class="btn btn-secondary">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Students Directory Table -->
+<div class="table-container">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Student ID</th>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Class / Program</th>
+        <th>Private Messaging Access</th>
+        <th>Manage Permission</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if students %}
+        {% for row in students %}
+        <tr>
+          <td style="font-family: monospace; font-weight: 600;">{{ row.profile.student_id|default:"STU-000" }}</td>
+          <td style="font-weight: 700; color: var(--slate-900);">{{ row.student.get_full_name_or_username }}</td>
+          <td>{{ row.student.email }}</td>
+          <td><span class="badge badge-secondary">{{ row.profile.class_name|default:"BSc IT" }}</span></td>
+          <td>
+            <span id="accessStatusBadge-{{ row.student.id }}">
+              {% if row.has_chat_access %}
+              <span class="badge badge-success">✓ Access Granted</span>
+              {% else %}
+              <span class="badge badge-danger">Access Revoked</span>
+              {% endif %}
+            </span>
+          </td>
+          <td>
+            <button onclick="toggleChatPermission({{ row.student.id }}, {% if row.has_chat_access %}false{% else %}true{% endif %})" id="permissionBtn-{{ row.student.id }}" class="btn {% if row.has_chat_access %}btn-danger{% else %}btn-primary{% endif %} btn-sm">
+              {% if row.has_chat_access %}Revoke Chat Access{% else %}Grant Chat Access{% endif %}
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="6" style="text-align: center; padding: 24px; color: var(--slate-500);">No students found.</td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleChatPermission(studentId, grantAccess) {
+  const formData = new FormData();
+  formData.append('student_id', studentId);
+  formData.append('is_allowed', grantAccess ? 'true' : 'false');
+
+  fetch('/api/chat-access/toggle/', {
+    method: 'POST',
+    headers: {
+      'X-CSRFToken': getCsrfToken()
+    },
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+      const badge = document.getElementById(`accessStatusBadge-${studentId}`);
+      const btn = document.getElementById(`permissionBtn-${studentId}`);
+
+      if (data.is_allowed) {
+        badge.innerHTML = '<span class="badge badge-success">✓ Access Granted</span>';
+        btn.textContent = 'Revoke Chat Access';
+        btn.className = 'btn btn-danger btn-sm';
+        btn.setAttribute('onclick', `toggleChatPermission(${studentId}, false)`);
+        showToast('Chat permission granted to student.', 'success');
+      } else {
+        badge.innerHTML = '<span class="badge badge-danger">Access Revoked</span>';
+        btn.textContent = 'Grant Chat Access';
+        btn.className = 'btn btn-primary btn-sm';
+        btn.setAttribute('onclick', `toggleChatPermission(${studentId}, true)`);
+        showToast('Chat permission revoked.', 'warning');
+      }
+    }
+  });
+}
+</script>
+{% endblock %}
