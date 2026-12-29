@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST, require_GET
-from django.db.models import Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from .models import AcademicGroup, GroupMember, Message
 from accounts.models import User, StudentProfile, TeacherProfile
 from notifications.models import Notification
@@ -45,23 +45,40 @@ def api_groups_list(request):
     groups_data = []
 
     if user.is_teacher:
-        groups = AcademicGroup.objects.filter(teacher=user)
+        groups = list(
+            AcademicGroup.objects.filter(teacher=user)
+            .select_related('teacher')
+            .annotate(student_count=Count('members'))
+        )
+        can_chat_map = {g.id: True for g in groups}
     elif user.is_superuser:
-        groups = AcademicGroup.objects.all()
+        groups = list(
+            AcademicGroup.objects.select_related('teacher')
+            .annotate(student_count=Count('members'))
+        )
+        can_chat_map = {g.id: True for g in groups}
     else:
-        memberships = GroupMember.objects.filter(student=user).values_list('group_id', flat=True)
-        groups = AcademicGroup.objects.filter(id__in=memberships)
+        memberships = list(
+            GroupMember.objects.filter(student=user).values_list('group_id', 'can_chat')
+        )
+        can_chat_map = {gid: allowed for gid, allowed in memberships}
+        groups = list(
+            AcademicGroup.objects.filter(id__in=can_chat_map.keys())
+            .select_related('teacher')
+            .annotate(student_count=Count('members'))
+        )
 
+    last_msg_map = {}
+    if groups:
+        latest_ids = (
+            Message.objects.filter(group_id=OuterRef('group_id'))
+            .order_by('-created_at', '-id')
+            .values('id')[:1]
+        )
+        for m in Message.objects.filter(group__in=groups, id=Subquery(latest_ids)):
+            last_msg_map[m.group_id] = m
     for g in groups:
-        student_count = g.members.count()
-        last_msg = g.messages.last()
-
-        # Determine if student user can chat
-        user_can_chat = True
-        if not user.is_teacher and not user.is_superuser:
-            mem = GroupMember.objects.filter(group=g, student=user).first()
-            user_can_chat = mem.can_chat if mem else False
-
+        last_msg = last_msg_map.get(g.id)
         if last_msg:
             last_text = last_msg.content if last_msg.content else ('Attached File' if last_msg.attachment else 'No messages yet')
         else:
@@ -72,10 +89,10 @@ def api_groups_list(request):
             'name': g.name,
             'description': g.description,
             'teacher_name': g.teacher.get_full_name_or_username(),
-            'student_count': student_count,
+            'student_count': g.student_count,
             'last_message': last_text,
             'last_time': last_msg.created_at.strftime('%H:%M') if last_msg else '',
-            'user_can_chat': user_can_chat,
+            'user_can_chat': can_chat_map.get(g.id, False),
         })
 
     return JsonResponse({'success': True, 'groups': groups_data})
@@ -84,25 +101,26 @@ def api_groups_list(request):
 @require_GET
 def api_group_thread(request, group_id):
     user = request.user
-    group = get_object_or_404(AcademicGroup, id=group_id)
+    group = get_object_or_404(AcademicGroup.objects.select_related('teacher'), id=group_id)
 
     # Authorization Check: Must be Teacher, Superuser, or GroupMember
-    if group.teacher != user and not user.is_superuser:
-        is_member = GroupMember.objects.filter(group=group, student=user).exists()
-        if not is_member:
-            # Auto-join student if belonging to target_class
-            student_profile = getattr(user, 'student_profile', None)
-            if user.is_student and (not student_profile or student_profile.class_name == group.target_class):
-                GroupMember.objects.create(group=group, student=user, can_chat=False)
-            else:
-                return JsonResponse({'success': False, 'error': 'Forbidden group access.'}, status=403)
-
-    # Determine can_chat permission
     if user.is_teacher or user.is_superuser:
-        can_chat = True
+        if group.teacher != user and not user.is_superuser:
+            mem = GroupMember.objects.filter(group=group, student=user).first()
+            if not mem:
+                return JsonResponse({'success': False, 'error': 'Forbidden group access.'}, status=403)
+            can_chat = mem.can_chat
+        else:
+            can_chat = True
     else:
         mem = GroupMember.objects.filter(group=group, student=user).first()
-        can_chat = mem.can_chat if mem else False
+        if not mem:
+            student_profile = getattr(user, 'student_profile', None)
+            if user.is_student and (not student_profile or student_profile.class_name == group.target_class):
+                mem = GroupMember.objects.create(group=group, student=user, can_chat=False)
+            else:
+                return JsonResponse({'success': False, 'error': 'Forbidden group access.'}, status=403)
+        can_chat = mem.can_chat
 
     messages_qs = group.messages.select_related('sender').all()
     messages_data = []

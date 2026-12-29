@@ -130,13 +130,15 @@ function escapeHtml(value) {
 
 document.addEventListener('DOMContentLoaded', () => {
   loadGroups();
-  // Poll group threads every 5 seconds
+  // Poll active thread every 12 seconds when tab is visible
   setInterval(() => {
-    loadGroups(true);
+    if (document.hidden) return;
     if (currentGroupId) {
       loadGroupThread(currentGroupId, true);
+    } else {
+      loadGroups(true);
     }
-  }, 5000);
+  }, 12000);
 });
 
 function loadGroups(isSilent = false) {

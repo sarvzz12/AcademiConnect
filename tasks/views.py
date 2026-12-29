@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from django.db.models import Q
+from django.db.models import Count, Q
 from .models import Task, StudentTaskCompletion
 from accounts.models import User
 from notifications.models import Notification
@@ -29,26 +29,34 @@ def tasks_list(request):
     if priority_filter:
         tasks = tasks.filter(priority=priority_filter)
 
-    total_students = User.objects.filter(is_student=True).count()
+    total_students = User.objects.filter(is_student=True).count() if user.is_teacher else 0
 
     tasks_data = []
     now = timezone.now()
 
-    for task in tasks:
-        if user.is_teacher:
-            completed_count = task.completions.filter(is_completed=True).count()
+    if user.is_teacher:
+        tasks = list(
+            tasks.select_related('created_by').annotate(
+                completed_count=Count('completions', filter=Q(completions__is_completed=True))
+            )
+        )
+        for task in tasks:
             tasks_data.append({
                 'task': task,
-                'completed_count': completed_count,
+                'completed_count': task.completed_count,
                 'total_students': total_students,
                 'is_overdue': task.deadline < now,
             })
-        else:
-            completion = StudentTaskCompletion.objects.filter(task=task, student=user).first()
-            is_completed = completion.is_completed if completion else False
+    else:
+        tasks = list(tasks.select_related('created_by'))
+        completion_map = {
+            c.task_id: c.is_completed
+            for c in StudentTaskCompletion.objects.filter(task__in=tasks, student=user)
+        }
+        for task in tasks:
+            is_completed = completion_map.get(task.id, False)
             is_overdue = task.deadline < now and not is_completed
-            
-            # Determine status label
+
             if is_completed:
                 task_status = "Completed"
             elif is_overdue:

@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.contrib import admin
 from django.urls import path
 from django.conf import settings
@@ -14,6 +15,7 @@ from messaging import views as messaging_views
 from notifications import views as notifications_views
 
 urlpatterns = [
+    path('favicon.ico', lambda req: HttpResponse(status=204)),
     path('admin/', admin.site.urls),
     path('', lambda req: redirect('dashboard')),
 

@@ -108,13 +108,19 @@ USE_MYSQL = os.environ.get('USE_MYSQL', 'False').lower() in ('true', '1')
 
 if DATABASE_URL and importlib.util.find_spec('dj_database_url') is not None:
     import dj_database_url
+    # Avoid exhausting Supabase Session Pooler slots (max 15) on serverless functions
+    _default_conn_max_age = '0' if os.environ.get('VERCEL') else '60'
+    _conn_max_age = int(os.environ.get('DB_CONN_MAX_AGE', _default_conn_max_age))
     DATABASES = {
         'default': dj_database_url.config(
             default=DATABASE_URL,
-            conn_max_age=600,
+            conn_max_age=_conn_max_age,
+            conn_health_checks=True,
             ssl_require=not DEBUG,
         )
     }
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+    DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = 10
 elif USE_MYSQL:
     DATABASES = {
         'default': {
@@ -176,6 +182,11 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/dashboard/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
+
+# Use signed-cookie sessions on Vercel to eliminate an extra DB query on every request
+if os.environ.get('VERCEL'):
+    SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
+    SESSION_COOKIE_HTTPONLY = True
 
 # Production hardening
 if not DEBUG:

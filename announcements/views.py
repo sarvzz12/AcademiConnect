@@ -13,7 +13,7 @@ def announcements_list(request):
     query = request.GET.get('q', '').strip()
     class_filter = request.GET.get('class', '').strip()
 
-    announcements = Announcement.objects.all()
+    announcements = Announcement.objects.select_related('author')
 
     if not user.is_teacher and hasattr(user, 'student_profile'):
         target_class = user.student_profile.class_name
@@ -26,7 +26,11 @@ def announcements_list(request):
     if class_filter:
         announcements = announcements.filter(target_class=class_filter)
 
-    available_classes = Announcement.objects.values_list('target_class', flat=True).distinct()
+    announcements = list(announcements)
+    if not query and not class_filter:
+        available_classes = sorted({a.target_class for a in announcements if a.target_class})
+    else:
+        available_classes = list(Announcement.objects.values_list('target_class', flat=True).distinct())
 
     return render(request, 'announcements/list.html', {
         'announcements': announcements,

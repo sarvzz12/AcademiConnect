@@ -29,13 +29,17 @@ def teacher_dashboard(request):
     ).count()
     total_students = User.objects.filter(is_student=True).count()
 
-    recent_announcements = Announcement.objects.filter(author=user)[:4]
+    recent_announcements = list(Announcement.objects.filter(author=user).select_related('author')[:4])
 
-    # Upcoming deadlines with submission counts
-    assignments = Assignment.objects.filter(created_by=user).order_by('deadline')[:5]
+    # Upcoming deadlines with submission counts (single annotated query)
+    assignments = list(
+        Assignment.objects.filter(created_by=user)
+        .annotate(submitted_count=Count('submissions'))
+        .order_by('deadline')[:5]
+    )
     upcoming_deadlines = []
     for ass in assignments:
-        submitted_count = ass.submissions.count()
+        submitted_count = ass.submitted_count
         progress_pct = int((submitted_count / total_students) * 100) if total_students > 0 else 0
         upcoming_deadlines.append({
             'assignment': ass,
@@ -72,12 +76,13 @@ def student_dashboard(request):
     ).values_list('task_id', flat=True)
     pending_tasks_count = all_tasks.exclude(id__in=completed_task_ids).count()
 
-    # Pending assignments
-    submitted_assignment_ids = AssignmentSubmission.objects.filter(
-        student=user
-    ).values_list('assignment_id', flat=True)
+    # Submitted assignments lookup (single query)
+    submitted_map = {
+        sub.assignment_id: sub
+        for sub in AssignmentSubmission.objects.filter(student=user)
+    }
     all_assignments = Assignment.objects.filter(target_class=target_class)
-    pending_assignments_count = all_assignments.exclude(id__in=submitted_assignment_ids).count()
+    pending_assignments_count = all_assignments.exclude(id__in=submitted_map.keys()).count()
 
     new_announcements_count = Announcement.objects.filter(target_class=target_class).count()
     available_materials_count = Material.objects.filter(target_class=target_class).count()
@@ -85,16 +90,15 @@ def student_dashboard(request):
     # Upcoming deadlines
     upcoming_assignments = []
     for ass in all_assignments.order_by('deadline')[:4]:
-        is_submitted = ass.id in submitted_assignment_ids
-        submission = ass.submissions.filter(student=user).first() if is_submitted else None
+        submission = submitted_map.get(ass.id)
         upcoming_assignments.append({
             'assignment': ass,
-            'is_submitted': is_submitted,
+            'is_submitted': submission is not None,
             'submission': submission,
         })
 
-    recent_announcements = Announcement.objects.filter(target_class=target_class)[:3]
-    recent_materials = Material.objects.filter(target_class=target_class)[:4]
+    recent_announcements = Announcement.objects.filter(target_class=target_class).select_related('author')[:3]
+    recent_materials = Material.objects.filter(target_class=target_class).select_related('uploaded_by')[:4]
 
     context = {
         'pending_tasks_count': pending_tasks_count,

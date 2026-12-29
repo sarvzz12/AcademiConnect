@@ -14,7 +14,7 @@ def materials_list(request):
     subject_filter = request.GET.get('subject', '').strip()
     file_type_filter = request.GET.get('file_type', '').strip()
 
-    materials = Material.objects.all()
+    materials = Material.objects.select_related('uploaded_by')
 
     if not user.is_teacher and hasattr(user, 'student_profile'):
         target_class = user.student_profile.class_name
@@ -27,8 +27,14 @@ def materials_list(request):
     if file_type_filter:
         materials = materials.filter(file_type__iexact=file_type_filter)
 
-    available_subjects = Material.objects.values_list('subject', flat=True).distinct()
-    available_file_types = Material.objects.values_list('file_type', flat=True).distinct()
+    materials = list(materials)
+    if not query and not subject_filter and not file_type_filter:
+        available_subjects = sorted({m.subject for m in materials if m.subject})
+        available_file_types = sorted({m.file_type for m in materials if m.file_type})
+    else:
+        facets = list(Material.objects.values_list('subject', 'file_type').distinct())
+        available_subjects = sorted({s for s, _ in facets if s})
+        available_file_types = sorted({ft for _, ft in facets if ft})
 
     return render(request, 'materials/list.html', {
         'materials': materials,

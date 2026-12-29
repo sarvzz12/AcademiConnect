@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from django.db.models import Q
+from django.db.models import Count, Q
 from .models import Assignment, AssignmentSubmission
 from accounts.models import User
 from notifications.models import Notification
@@ -28,29 +28,47 @@ def assignments_list(request):
     if subject_filter:
         assignments = assignments.filter(subject=subject_filter)
 
-    available_subjects = Assignment.objects.values_list('subject', flat=True).distinct()
-    total_students = User.objects.filter(is_student=True).count()
+    total_students = User.objects.filter(is_student=True).count() if user.is_teacher else 0
 
     assignments_data = []
     now = timezone.now()
 
-    for ass in assignments:
-        if user.is_teacher:
-            submitted_count = ass.submissions.count()
-            reviewed_count = ass.submissions.filter(status='Reviewed').count()
+    if user.is_teacher:
+        assignments = list(
+            assignments.select_related('created_by').annotate(
+                submitted_count=Count('submissions', distinct=True),
+                reviewed_count=Count('submissions', filter=Q(submissions__status='Reviewed'), distinct=True),
+            )
+        )
+        available_subjects = (
+            sorted({a.subject for a in assignments if a.subject})
+            if not query and not subject_filter
+            else list(Assignment.objects.values_list('subject', flat=True).distinct())
+        )
+        for ass in assignments:
             assignments_data.append({
                 'assignment': ass,
-                'submitted_count': submitted_count,
-                'reviewed_count': reviewed_count,
+                'submitted_count': ass.submitted_count,
+                'reviewed_count': ass.reviewed_count,
                 'total_students': total_students,
                 'is_expired': ass.deadline < now,
             })
-        else:
-            submission = AssignmentSubmission.objects.filter(assignment=ass, student=user).first()
-            is_submitted = submission is not None
+    else:
+        assignments = list(assignments.select_related('created_by'))
+        available_subjects = (
+            sorted({a.subject for a in assignments if a.subject})
+            if not query and not subject_filter
+            else list(Assignment.objects.values_list('subject', flat=True).distinct())
+        )
+        submission_map = {
+            sub.assignment_id: sub
+            for sub in AssignmentSubmission.objects.filter(assignment__in=assignments, student=user)
+        }
+        for ass in assignments:
+            submission = submission_map.get(ass.id)
             assignments_data.append({
                 'assignment': ass,
-                'is_submitted': is_submitted,
+                'is_submitted': submission is not None,
                 'submission': submission,
                 'is_expired': ass.deadline < now,
             })
