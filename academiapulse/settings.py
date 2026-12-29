@@ -75,6 +75,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'portal.middleware.NoCacheDynamicPagesMiddleware',
 ]
 
 ROOT_URLCONF = 'academiapulse.urls'
@@ -182,6 +183,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/dashboard/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
+CSRF_FAILURE_VIEW = 'portal.views.csrf_failure_view'
+CSRF_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_SAMESITE = 'Lax'
 
 # Use signed-cookie sessions on Vercel to eliminate an extra DB query on every request
 if os.environ.get('VERCEL'):

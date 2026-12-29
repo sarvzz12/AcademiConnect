@@ -2,11 +2,15 @@ from django.shortcuts import render, redirect
 from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
 from .models import User, TeacherProfile, StudentProfile
 from portal.validators import validate_uploaded_file, ALLOWED_IMAGE_EXTENSIONS
 
+@never_cache
+@ensure_csrf_cookie
 def login_view(request):
-    if request.user.is_authenticated:
+    if request.method == 'GET' and request.user.is_authenticated:
         return redirect('dashboard')
 
     if request.method == 'POST':
@@ -50,6 +54,7 @@ def login_view(request):
 
     return render(request, 'accounts/login.html')
 
+@never_cache
 def logout_view(request):
     logout(request)
     messages.info(request, "You have been logged out successfully.")

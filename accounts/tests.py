@@ -329,3 +329,49 @@ class FileValidatorTests(TestCase):
         ok, err = validate_uploaded_file(good, ALLOWED_CHAT_EXTENSIONS)
         self.assertTrue(ok)
         self.assertIsNone(err)
+
+
+class SessionAndCsrfUXTests(TestCase):
+    def setUp(self):
+        self.stu = User.objects.create_user(
+            username='stu_one', email='stu_one@example.com', password='Password123!', is_student=True
+        )
+        StudentProfile.objects.create(user=self.stu, student_id='23BIT501')
+        self.tea = User.objects.create_user(
+            username='tea_one', email='tea_one@example.com', password='Password123!', is_teacher=True
+        )
+        TeacherProfile.objects.create(user=self.tea, employee_id='EMP-CS-501')
+
+    def test_login_page_sets_no_store_headers(self):
+        res = self.client.get('/accounts/login/')
+        self.assertEqual(res.status_code, 200)
+        cc = res.headers.get('Cache-Control', '')
+        self.assertIn('no-store', cc)
+        self.assertIn('no-cache', cc)
+        self.assertIn('private', cc)
+
+    def test_stale_csrf_on_login_redirects_gracefully_without_logging_in(self):
+        c = Client(enforce_csrf_checks=True)
+        res = c.post(
+            '/accounts/login/',
+            {'csrfmiddlewaretoken': 'stale-token-value', 'username': '23BIT501', 'password': 'Password123!'},
+            follow=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Please sign in again.')
+        self.assertFalse(res.wsgi_request.user.is_authenticated)
+
+    def test_stale_csrf_on_api_returns_json_403(self):
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(self.stu)
+        res = c.post('/api/messages/send/', {'group_id': 1, 'content': 'hi'})
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(res.json()['success'])
+
+    def test_post_login_switches_account_when_already_logged_in(self):
+        c = Client()
+        c.force_login(self.tea)
+        res = c.post('/accounts/login/', {'username': '23BIT501', 'password': 'Password123!'})
+        self.assertEqual(res.status_code, 302)
+        dash = c.get('/dashboard/')
+        self.assertEqual(dash.wsgi_request.user.id, self.stu.id)

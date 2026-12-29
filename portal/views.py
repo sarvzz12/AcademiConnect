@@ -1,8 +1,27 @@
+from django.contrib import messages
+from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
 from django.db.models import Q, Count
 from django.views.decorators.http import require_POST
+
+
+def csrf_failure_view(request, reason=''):
+    """Handle stale CSRF tokens gracefully (e.g. login tab left open across tabs)."""
+    if request.path.startswith('/api/'):
+        return JsonResponse(
+            {'success': False, 'error': 'Session security token expired. Please refresh and try again.'},
+            status=403,
+        )
+    if request.path in ('/accounts/login/', '/admin/login/'):
+        messages.warning(request, 'Your login page expired after another session change. Please sign in again.')
+        return redirect(request.path)
+    return render(
+        request,
+        'errors/csrf_failure.html',
+        {'reason': reason},
+        status=403,
+    )
 
 from accounts.models import User, StudentProfile, TeacherProfile
 from announcements.models import Announcement

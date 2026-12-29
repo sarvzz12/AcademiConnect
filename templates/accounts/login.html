@@ -119,6 +119,7 @@
         {% for message in messages %}
         <div style="padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; font-weight: 500; margin-bottom: 16px;
           {% if 'error' in message.tags %}background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger);
+          {% elif 'warning' in message.tags %}background: #fef3c7; border: 1px solid #fcd34d; color: #92400e;
           {% elif 'success' in message.tags %}background: #dcfce7; border: 1px solid #86efac; color: #166534;
           {% else %}background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8;{% endif %}">
           {{ message }}
@@ -166,5 +167,12 @@
     </div>
   </div>
 
+  <script>
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) {
+        window.location.reload();
+      }
+    });
+  </script>
 </body>
 </html>
